@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ThreatMind — STRIDE Threat Modeling</title>
+  <meta name="description" content="Client-side STRIDE threat modeling workbench with attack trees, abuse cases, and security control checklists.">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+</head>
+<body>
+
+  <header>
+    <div class="logo-container">
+      <div class="logo-badge-icon">TM</div>
+      <div class="logo-text">ThreatMind <span>Workbench</span></div>
+    </div>
+
+    <div class="header-actions">
+      <div class="provider-indicator" id="providerIndicator" title="Active engine">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="activeEngineText">Offline Heuristics</span>
+      </div>
+
+      <button class="btn btn-secondary" id="btnShowAddThreatModal" style="display: none;">
+        + Custom Threat
+      </button>
+
+      <button class="btn btn-secondary btn-icon" id="btnSettings" title="Engine Settings">
+        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+          <path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+        </svg>
+      </button>
+
+      <div class="dropdown" id="exportDropdown" style="display: none;">
+        <button class="btn btn-secondary" id="btnExportToggle">
+          <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+          </svg>
+          Export
+        </button>
+        <div class="dropdown-menu" id="exportMenu">
+          <button class="dropdown-item" id="exportMarkdown">Markdown (.md)</button>
+          <button class="dropdown-item" id="exportJSON">JSON (.json)</button>
+          <button class="dropdown-item" id="exportCSV">Risk Register (.csv)</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="sidebar">
+      <div class="card">
+        <div class="card-title">
+          <span>Presets</span>
+        </div>
+        <div class="presets-bar">
+          <button class="preset-chip" data-preset="fintech">FinTech Payments</button>
+          <button class="preset-chip" data-preset="genai">AI Agent / LLM</button>
+          <button class="preset-chip" data-preset="ecommerce">E-Commerce</button>
+          <button class="preset-chip" data-preset="cloud">Cloud Microservices</button>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="projectName">Application Name</label>
+          <input type="text" id="projectName" class="form-input" placeholder="e.g. Payments Gateway" value="Payments Gateway">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="projectDesc">Architecture Overview</label>
+          <textarea id="projectDesc" class="form-textarea" placeholder="Components, data flows, trust boundaries, roles...">Multi-tenant payments service handling card transactions and merchant settlement via external banking APIs.</textarea>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="projectIdea">Constraints &amp; Compliance</label>
+          <textarea id="projectIdea" class="form-textarea" placeholder="e.g. PCI-DSS, mTLS, KMS encryption...">PCI-DSS Level 1 scope, mutual TLS between internal services, KMS encryption at rest.</textarea>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Components</span>
+          <span style="font-size: 0.7rem; color: var(--text-faint);" id="compCountBadge">6 Selected</span>
+        </div>
+        <div class="component-chip-grid" id="componentChipGrid">
+          <div class="comp-toggle-chip active" data-comp="frontend">
+            <span>Web Frontend</span>
+            <span class="chip-dot"></span>
+          </div>
+          <div class="comp-toggle-chip" data-comp="mobile">
+            <span>Mobile Client</span>
+            <span class="chip-dot"></span>
+          </div>
+          <div class="comp-toggle-chip active" data-comp="api">
+            <span>API Gateway</span>
+            <span class="chip-dot"></span>
+          </div>
+          <div class="comp-toggle-chip active" data-comp="microservice">
+            <span>Microservices</span>
+            <span class="chip-dot"></span>
+          </div>
+          <div class="comp-toggle-chip active" data-comp="database">
+            <span>Relational SQL</span>
+            <span class="chip-dot"></span>
+          </div>
+          <div class="comp-toggle-chip" data-comp="nosql">
+            <span>NoSQL Database</span>
+            <span class="chip-dot"></span>
+          </div>
+          <div class="comp-toggle-chip" data-comp="cache">
+            <span>Redis Cache</span>
+            <span class="chip-dot"></span>
+          </div>
+          <div class="comp-toggle-chip active" data-comp="storage">
+            <span>Cloud S3 / Storage</span>
+            <span class="chip-dot"></span>
+          </div>
+          <div class="comp-toggle-chip active" data-comp="auth">
+            <span>OAuth2 / IdP</span>
+            <span class="chip-dot"></span>
+          </div>
+          <div class="comp-toggle-chip" data-comp="queue">
+            <span>Kafka / Queue</span>
+            <span class="chip-dot"></span>
+          </div>
+          <div class="comp-toggle-chip" data-comp="llm">
+            <span>AI Agent / LLM</span>
+            <span class="chip-dot"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Architecture Diagram</span>
+        </div>
+        <div class="upload-zone" id="uploadZone">
+          <input type="file" id="architectureFile" style="display: none;" accept="image/*">
+          <svg class="upload-icon" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+            <path d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+          </svg>
+          <div class="upload-text" id="uploadText">
+            <span>Upload diagram</span> or drop file here
+          </div>
+          <div class="preview-container" id="previewContainer">
+            <img src="" alt="Architecture Preview" class="preview-img" id="previewImg">
+            <button class="btn-remove-preview" id="btnRemovePreview" title="Remove image">&times;</button>
+          </div>
+        </div>
+        <span class="helper-text">PNG, JPG, or SVG diagram for vision-enabled models.</span>
+      </div>
+
+      <button class="btn btn-primary" id="btnGenerate" style="width: 100%; padding: 0.65rem;">
+        Run Threat Analysis
+      </button>
+    </div>
+
+    <div class="content-area">
+      <div class="welcome-screen" id="welcomeScreen">
+        <h2 class="welcome-title">STRIDE Threat Modeling Workbench</h2>
+        <p class="welcome-desc">
+          Map out system components, generate STRIDE threats, render Mermaid attack trees, and track mitigation controls.
+        </p>
+
+        <div class="feature-grid">
+          <div class="feature-box">
+            <h4>STRIDE Matrix</h4>
+            <p>Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, and Elevation of Privilege.</p>
+          </div>
+          <div class="feature-box">
+            <h4>Attack Trees</h4>
+            <p>Mermaid.js graph showing attack paths from entry vectors to target components.</p>
+          </div>
+          <div class="feature-box">
+            <h4>Abuse Cases</h4>
+            <p>Concrete attacker scenarios linked to specific components and trust boundaries.</p>
+          </div>
+          <div class="feature-box">
+            <h4>Controls Checklist</h4>
+            <p>Track mitigation progress and export reports in Markdown, JSON, or CSV.</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="dashboardOutput" style="display: none;">
+        <div class="metrics-banner" id="metricsBanner">
+          <div class="metric-card">
+            <div class="metric-label">Threats</div>
+            <div class="metric-value" id="metricTotalThreats">0</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Critical &amp; High</div>
+            <div class="metric-value" style="color: var(--severity-critical);" id="metricCritHigh">0</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Controls Done</div>
+            <div class="metric-value" style="color: var(--severity-low);" id="metricControls">0%</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Components</div>
+            <div class="metric-value" id="metricComponents">0</div>
+          </div>
+        </div>
+
+        <div class="tabs-row">
+          <div class="tabs">
+            <button class="tab active" data-tab="stride">STRIDE Matrix</button>
+            <button class="tab" data-tab="tree">Attack Tree</button>
+            <button class="tab" data-tab="abuse">Abuse Cases</button>
+            <button class="tab" data-tab="risk">Risk Scorecard</button>
+            <button class="tab" data-tab="controls">Controls</button>
+          </div>
+        </div>
+
+        <div id="tabFilters" class="filter-bar">
+          <div class="filter-group">
+            <span class="filter-label">STRIDE:</span>
+            <button class="filter-btn active" data-filter-stride="all">All</button>
+            <button class="filter-btn" data-filter-stride="S">S</button>
+            <button class="filter-btn" data-filter-stride="T">T</button>
+            <button class="filter-btn" data-filter-stride="R">R</button>
+            <button class="filter-btn" data-filter-stride="I">I</button>
+            <button class="filter-btn" data-filter-stride="D">D</button>
+            <button class="filter-btn" data-filter-stride="E">E</button>
+          </div>
+
+          <div class="filter-group">
+            <span class="filter-label">Severity:</span>
+            <button class="filter-btn active" data-filter-severity="all">All</button>
+            <button class="filter-btn" data-filter-severity="critical">Critical</button>
+            <button class="filter-btn" data-filter-severity="high">High</button>
+            <button class="filter-btn" data-filter-severity="medium">Medium</button>
+            <button class="filter-btn" data-filter-severity="low">Low</button>
+          </div>
+
+          <div>
+            <input type="text" id="threatSearchInput" class="search-input" placeholder="Search threats...">
+          </div>
+        </div>
+
+        <div id="tabContent"></div>
+      </div>
+
+      <div class="console-card">
+        <div class="console-header">
+          <span>Log</span>
+          <span style="font-size: 0.65rem; color: var(--text-faint);">READY</span>
+        </div>
+        <div class="console-logs" id="consoleLogs"></div>
+      </div>
+    </div>
+  </main>
+
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal-content">
+      <button class="modal-close" id="modalClose">&times;</button>
+      <h3 class="modal-title">Engine Settings</h3>
+      <form id="settingsForm">
+        <div class="form-group">
+          <label class="form-label" for="apiProvider">Provider</label>
+          <select id="apiProvider" class="form-select">
+            <option value="offline">Offline Heuristics (No API)</option>
+            <option value="nvidia">NVIDIA NIM</option>
+            <option value="groq">Groq Cloud</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="openai">OpenAI</option>
+            <option value="ollama">Ollama (Local)</option>
+            <option value="custom">Custom OpenAI-Compatible</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="apiBaseUrl">Base URL</label>
+          <input type="text" id="apiBaseUrl" class="form-input" placeholder="https://integrate.api.nvidia.com/v1">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="apiModel">Model</label>
+          <input type="text" id="apiModel" class="form-input" placeholder="meta/llama-3.3-70b-instruct">
+          <span class="helper-text" id="modelHelpText">Recommended: meta/llama-3.3-70b-instruct or deepseek-ai/deepseek-r1</span>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="apiKey">API Key</label>
+          <input type="password" id="apiKey" class="form-input" placeholder="Paste API key (optional for Ollama)">
+          <span class="helper-text">
+            Saved in localStorage. Leave blank for offline heuristics when using cloud providers.
+          </span>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1rem;">
+          Save Settings
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="addThreatModal">
+    <div class="modal-content" style="max-width: 580px;">
+      <button class="modal-close" id="addThreatModalClose">&times;</button>
+      <h3 class="modal-title">Add Custom Threat</h3>
+      <form id="addThreatForm">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+          <div class="form-group">
+            <label class="form-label" for="customStride">STRIDE</label>
+            <select id="customStride" class="form-select">
+              <option value="S">Spoofing (S)</option>
+              <option value="T">Tampering (T)</option>
+              <option value="R">Repudiation (R)</option>
+              <option value="I">Information Disclosure (I)</option>
+              <option value="D">Denial of Service (D)</option>
+              <option value="E">Elevation of Privilege (E)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="customComponent">Component</label>
+            <input type="text" id="customComponent" class="form-input" placeholder="e.g. Auth Gateway" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="customTitle">Title</label>
+          <input type="text" id="customTitle" class="form-input" placeholder="Short threat title" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="customDesc">Description</label>
+          <textarea id="customDesc" class="form-textarea" placeholder="Attack path and affected asset..." required></textarea>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+          <div class="form-group">
+            <label class="form-label" for="customLikelihood">Likelihood (1-3)</label>
+            <select id="customLikelihood" class="form-select">
+              <option value="1">1 - Low</option>
+              <option value="2">2 - Medium</option>
+              <option value="3">3 - High</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="customImpact">Impact (1-3)</label>
+            <select id="customImpact" class="form-select">
+              <option value="1">1 - Low</option>
+              <option value="2">2 - Medium</option>
+              <option value="3">3 - High</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="customMitigation">Mitigation</label>
+          <textarea id="customMitigation" class="form-textarea" placeholder="Technical fix or control..." required></textarea>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;">
+          Add Threat
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
