@@ -1077,11 +1077,110 @@ async function renderAttackTreeTab(container) {
   }
 }
 
-function renderAbuseCasesTab(container) {}
+function renderAbuseCasesTab(container) {
+  if (state.abuseCases.length === 0) {
+    container.innerHTML = '<div style="text-align: center; padding: 2.5rem; color: var(--text-muted); font-size: 0.82rem;">No abuse cases recorded.</div>';
+    return;
+  }
 
-function renderRiskScorecardTab(container) {}
+  const grid = document.createElement('div');
+  grid.className = 'threat-grid';
 
-function renderSecurityControlsTab(container) {}
+  state.abuseCases.forEach((ac, idx) => {
+    const card = document.createElement('div');
+    card.className = 'threat-item';
+    card.innerHTML = `
+      <div class="threat-header">
+        <div class="threat-badges">
+          <span class="badge-stride">SCENARIO #${idx + 1}</span>
+        </div>
+        <span style="font-size: 0.72rem; color: var(--text-faint); font-family: var(--font-mono);">Actor: ${escapeHtml(ac.actor)}</span>
+      </div>
+      <div class="threat-title">${escapeHtml(ac.title)}</div>
+      <div class="threat-desc">${escapeHtml(ac.scenario)}</div>
+    `;
+    grid.appendChild(card);
+  });
+
+  container.appendChild(grid);
+}
+
+function renderRiskScorecardTab(container) {
+  const counts = { critical: 0, high: 0, medium: 0, low: 0 };
+  state.threats.forEach(t => {
+    counts[calculateSeverity(t.riskScore)]++;
+  });
+
+  const topFive = [...state.threats].sort((a, b) => b.riskScore - a.riskScore).slice(0, 5);
+  const statBox = (label, key) => `
+    <div style="background: var(--severity-${key}-bg); border: 1px solid var(--severity-${key}-border); padding: 1rem; border-radius: var(--radius-sm);">
+      <div style="font-size: 1.5rem; font-weight: 700; color: var(--severity-${key}); font-family: var(--font-mono);">${counts[key]}</div>
+      <div style="font-size: 0.7rem; font-weight: 600; text-transform: uppercase; color: var(--severity-${key}); margin-top: 0.2rem;">${label}</div>
+    </div>
+  `;
+
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `
+    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; margin-bottom: 1.5rem; text-align: center;">
+      ${statBox('Critical', 'critical')}
+      ${statBox('High', 'high')}
+      ${statBox('Medium', 'medium')}
+      ${statBox('Low', 'low')}
+    </div>
+    <div style="font-size: 0.82rem; font-weight: 600; margin-bottom: 0.75rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.5px;">Top Risks</div>
+    <div class="threat-grid">
+      ${topFive.map(t => `
+        <div class="threat-item severity-${calculateSeverity(t.riskScore)}">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <strong>${escapeHtml(t.title)}</strong>
+            <span class="badge-severity badge-${calculateSeverity(t.riskScore)}">Score: ${t.riskScore}/9</span>
+          </div>
+          <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.25rem;">${escapeHtml(t.mitigation)}</div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+  container.appendChild(card);
+}
+
+function renderSecurityControlsTab(container) {
+  container.innerHTML = '';
+  const done = state.controls.filter(c => c.checked).length;
+  const total = state.controls.length;
+  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+
+  const summary = document.createElement('div');
+  summary.style.marginBottom = '1rem';
+  summary.innerHTML = `
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem; font-size: 0.78rem;">
+      <span style="color: var(--text-secondary);">Mitigation Progress</span>
+      <span style="font-family: var(--font-mono);">${done} / ${total} (${pct}%)</span>
+    </div>
+    <div style="background: var(--bg-surface-elevated); height: 6px; border-radius: 3px; overflow: hidden; border: 1px solid var(--border-subtle);">
+      <div style="background: var(--severity-low); height: 100%; width: ${pct}%; transition: width 0.2s;"></div>
+    </div>
+  `;
+  container.appendChild(summary);
+
+  state.controls.forEach((ctrl, idx) => {
+    const item = document.createElement('div');
+    item.className = 'control-item';
+    item.innerHTML = `
+      <input type="checkbox" id="ctrl_${idx}" ${ctrl.checked ? 'checked' : ''}>
+      <div class="control-content">
+        <label for="ctrl_${idx}" class="control-title" style="cursor: pointer;">${escapeHtml(ctrl.title)}</label>
+        <div class="control-desc">${escapeHtml(ctrl.description)}</div>
+      </div>
+    `;
+    item.querySelector('input').addEventListener('change', (e) => {
+      ctrl.checked = e.target.checked;
+      updateMetricsBanner();
+      renderSecurityControlsTab(container);
+    });
+    container.appendChild(item);
+  });
+}
 
 function exportReport() {}
 
