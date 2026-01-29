@@ -1182,7 +1182,98 @@ function renderSecurityControlsTab(container) {
   });
 }
 
-function exportReport() {}
+function exportReport(format) {
+  const filename = `${state.projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-threat-model.${format === 'markdown' ? 'md' : format}`;
+  let content = '';
+  let mimeType = 'text/plain';
+
+  if (format === 'markdown') {
+    mimeType = 'text/markdown';
+    content = `# Threat Model: ${state.projectName}
+
+**Generated:** ${new Date().toUTCString()}  
+**Engine:** ${isAIEnabled() ? PROVIDER_CONFIGS[state.apiProvider]?.name : 'Offline Heuristics'}  
+
+## 1. Overview
+${state.projectDescription || 'No description provided.'}
+
+### Constraints
+${state.projectIdea || 'None specified.'}
+
+---
+
+## 2. STRIDE Threats
+
+| ID | STRIDE | Component | Threat | Likelihood | Impact | Score | Mitigation |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+${state.threats.map(t => `| **${escapeMdCell(t.id)}** | ${escapeMdCell(t.stride)} (${STRIDE_NAMES[t.stride] || ''}) | ${escapeMdCell(t.component)} | ${escapeMdCell(t.title)} | ${t.likelihood}/3 | ${t.impact}/3 | **${t.riskScore}/9** | ${escapeMdCell(t.mitigation)} |`).join('\n')}
+
+---
+
+## 3. Attack Tree
+
+\`\`\`mermaid
+${state.attackTree}
+\`\`\`
+
+---
+
+## 4. Abuse Cases
+
+${state.abuseCases.map((ac, idx) => `### Scenario ${idx + 1}: ${ac.title}
+- **Actor:** ${ac.actor}
+- **Path:** ${ac.scenario}
+`).join('\n')}
+
+---
+
+## 5. Controls Checklist
+
+${state.controls.map(c => `- [${c.checked ? 'x' : ' '}] **${c.title}**: ${c.description}`).join('\n')}
+`;
+  } else if (format === 'json') {
+    mimeType = 'application/json';
+    content = JSON.stringify({
+      projectName: state.projectName,
+      generatedAt: new Date().toISOString(),
+      engine: isAIEnabled() ? state.apiProvider : 'offline_heuristics',
+      components: state.components,
+      threats: state.threats,
+      attackTree: state.attackTree,
+      abuseCases: state.abuseCases,
+      controls: state.controls
+    }, null, 2);
+  } else if (format === 'csv') {
+    mimeType = 'text/csv';
+    const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = [['ID', 'STRIDE', 'Component', 'Title', 'Description', 'Likelihood', 'Impact', 'RiskScore', 'Mitigation']];
+    state.threats.forEach(t => {
+      rows.push([
+        csvCell(t.id),
+        csvCell(t.stride),
+        csvCell(t.component),
+        csvCell(t.title),
+        csvCell(t.description),
+        t.likelihood,
+        t.impact,
+        t.riskScore,
+        csvCell(t.mitigation)
+      ]);
+    });
+    content = rows.map(r => r.join(',')).join('\n');
+  }
+
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  logToTerminal(`Exported ${filename}`, 'success');
+}
 
 function clampRating(val) {
   return Math.min(3, Math.max(1, parseInt(val, 10) || 2));
