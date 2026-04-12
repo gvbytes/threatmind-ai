@@ -958,7 +958,127 @@ function generateMermaidTree() {
 }
 
 async function generateThreatModelWithAI() {
-  generateThreatModelOffline();
+  const provider = state.apiProvider;
+  const config = PROVIDER_CONFIGS[provider] || PROVIDER_CONFIGS.custom;
+  const componentNames = state.components.map(c => HEURISTICS[c]?.name || c).join(', ');
+
+  logToTerminal(`Calling ${config.name} (${state.apiModel})...`, 'info');
+
+  const prompt = `Generate a STRIDE threat model, Mermaid.js attack tree, abuse scenarios, and mitigation controls.
+
+Project: ${state.projectName}
+Overview: ${state.projectDescription}
+Components: ${componentNames}
+Constraints: ${state.projectIdea}
+
+Return ONLY valid JSON matching:
+{
+  "threats": [
+    {
+      "id": "T-01",
+      "stride": "S" | "T" | "R" | "I" | "D" | "E",
+      "title": "string",
+      "description": "string",
+      "component": "string",
+      "likelihood": 1 | 2 | 3,
+      "impact": 1 | 2 | 3,
+      "mitigation": "string"
+    }
+  ],
+  "attackTree": "graph TD\\n  Root[\\"Compromise System\\"] --> NodeA[\\"...\\"]",
+  "abuseCases": [{ "title": "string", "actor": "string", "scenario": "string" }],
+  "controls": [{ "title": "string", "description": "string", "threatMap": "T-01" }]
+}`;
+
+  let rawOutput = '';
+
+  if (provider === 'gemini') {
+    const url = `${state.apiBaseUrl}/v1beta/models/${state.apiModel}:generateContent?key=${state.apiKey}`;
+    const parts = [{ text: prompt }];
+
+    if (state.diagramBase64) {
+      const match = state.diagramBase64.match(/^data:(.+);base64,(.+)$/);
+      if (match) {
+        parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
+        logToTerminal('Attached diagram to request.', 'info');
+      }
+    }
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ parts }] })
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.error?.message || `Gemini HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    rawOutput = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  } else {
+    const url = `${state.apiBaseUrl.replace(/\/+$/, '')}/chat/completions`;
+    const headers = { 'Content-Type': 'application/json' };
+
+    if (state.apiKey) headers['Authorization'] = `Bearer ${state.apiKey}`;
+    if (provider === 'openrouter') {
+      headers['HTTP-Referer'] = 'https://github.com/gvbytes/threatmind-ai';
+      headers['X-Title'] = 'ThreatMind';
+    }
+
+    const content = [{ type: 'text', text: prompt }];
+    const supportsVision = /(4o|vision|vl|gemini|claude|pixtral|gpt-4\.1|gpt-5|llama-3\.2|qwen2\.5-vl)/.test(state.apiModel.toLowerCase());
+    if (state.diagramBase64 && supportsVision && !state.diagramBase64.startsWith('data:image/svg+xml')) {
+      content.push({ type: 'image_url', image_url: { url: state.diagramBase64 } });
+      logToTerminal('Attached diagram to request.', 'info');
+    }
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: state.apiModel,
+        messages: [{ role: 'user', content: content.length === 1 ? prompt : content }],
+        temperature: 0.2
+      })
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.error?.message || `HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    rawOutput = data.choices?.[0]?.message?.content || '';
+  }
+
+  const parsed = extractJsonPayload(rawOutput);
+
+  state.threats = (parsed.threats || []).map((t, idx) => {
+    const likelihood = clampRating(t.likelihood);
+    const impact = clampRating(t.impact);
+    return {
+      id: t.id || `T-AI-${idx + 1}`,
+      stride: normalizeStride(t.stride),
+      title: t.title || 'Untitled Threat',
+      description: t.description || '',
+      component: t.component || 'System',
+      likelihood,
+      impact,
+      riskScore: likelihood * impact,
+      mitigation: t.mitigation || ''
+    };
+  });
+
+  state.attackTree = parsed.attackTree || generateMermaidTree();
+  state.abuseCases = parsed.abuseCases || [];
+  state.controls = (parsed.controls || []).map(c => ({
+    title: c.title || 'Mitigation Control',
+    description: c.description || '',
+    checked: false,
+    threatMap: c.threatMap || ''
+  }));
 }
 
 function renderActiveTab() {
@@ -1309,3 +1429,64 @@ function normalizeStride(val) {
   return STRIDE_NAMES[upper[0]] ? upper[0] : 'T';
 }
 
+function extractJsonPayload(rawOutput) {
+  const cleaned = String(rawOutput || '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/```(?:json)?\s*([\s\S]*?)```/gi, '$1')
+    .trim();
+
+  try {
+    return JSON.parse(cleaned);
+  } catch (_) {}
+
+  const start = cleaned.indexOf('{');
+  if (start === -1) throw new Error('Model response did not contain JSON.');
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\' && inString) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+    if (ch === '{') depth++;
+    else if (ch === '}' && --depth === 0) {
+      return JSON.parse(cleaned.slice(start, i + 1));
+    }
+  }
+
+  throw new Error('Model response did not contain valid JSON.');
+}
+
+function rasterizeSvgToPng(svgDataUrl, cb) {
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth || 1024;
+    canvas.height = img.naturalHeight || 768;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      cb(null);
+      return;
+    }
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    try {
+      cb(canvas.toDataURL('image/png'));
+    } catch (_) {
+      cb(null);
+    }
+  };
+  img.onerror = () => cb(null);
+  img.src = svgDataUrl;
+}

@@ -832,3 +832,37 @@ main {
   color: var(--text-muted);
   line-height: 1.4;
 }
+
+@media (max-width: 900px) {
+  header {
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    padding: 0.75rem 1rem;
+  }
+
+  main {
+    grid-template-columns: 1fr;
+    height: auto;
+    overflow: visible;
+  }
+
+  .sidebar {
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+    overflow-y: visible;
+  }
+
+  .content-area {
+    padding: 1rem;
+    overflow-y: visible;
+  }
+
+  .metrics-banner {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .tabs {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+}
